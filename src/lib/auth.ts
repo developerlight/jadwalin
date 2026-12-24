@@ -79,10 +79,10 @@ function nextauth(): Instansi {
       trustHost: true,
       callbacks: {
         async jwt({ token, user }) {
-          const tokenName = user.name as string | null;
-    if (user) {
+          // user hanya ada saat login. Pada permintaan berikutnya nilainya kosong.
+          if (user) {
             token.id = user.id as string;
-            token.name = tokenName as string;
+            token.name = user.name;
             token.username = (user as { username?: string | null }).username as string;
             token.roleId = (user as { roleId?: number | null }).roleId as number;
           }
