@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, LogOut, UserRound } from "lucide-react";
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { keluar } from "@/lib/keluar";
 import { usePermissionContext } from "@/providers/permission-provider";
 
 export function UserMenu() {
@@ -29,7 +30,7 @@ export function UserMenu() {
           <span className="block text-xs font-normal text-muted-foreground">Peran: {permissions?.roleName ?? "-"}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="min-h-11" onClick={() => signOut({ callbackUrl: "/login" })}>
+        <DropdownMenuItem className="min-h-11" onClick={() => keluar()}>
           <LogOut className="size-4" />
           Keluar
         </DropdownMenuItem>

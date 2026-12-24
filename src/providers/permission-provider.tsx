@@ -2,7 +2,8 @@
 
 import { createContext, useContext, ReactNode, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useSession, signOut } from "next-auth/react";
+import { useSession } from "next-auth/react";
+import { keluar } from "@/lib/keluar";
 import axios from "@/lib/axios";
 import type { UserPermissions } from "@/types/permissions";
 
@@ -48,7 +49,7 @@ export function PermissionProvider({ children }: { children: ReactNode }) {
       const errorMessage = (error as any)?.response?.data?.error || "";
       // Only logout if it's specifically an inactive account error
       if (errorMessage.includes("tidak aktif") || errorMessage.includes("Akun")) {
-        signOut({ callbackUrl: "/login?error=AccountDeactivated" });
+        keluar("/login?error=AccountDeactivated");
       }
     }
   }, [error]);
