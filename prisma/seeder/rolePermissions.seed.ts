@@ -1,4 +1,5 @@
-import { PrismaClient } from "../../src/generated/prisma/client";
+import type { PostgresClient } from "@prisma/orm-postgres/runtime";
+import type { Contract } from "../../src/prisma/contract";
 
 // ========================================
 // Type Definitions
@@ -86,12 +87,12 @@ const rolePermissionMappings: RolePermissionMapping[] = [
 // ========================================
 
 async function createOrUpdatePermission(
-  prisma: PrismaClient,
+  db: PostgresClient<Contract>,
   permDef: PermissionDefinition,
   parentId: number | null,
 ) {
-  return await prisma.permission.upsert({
-    where: { code: permDef.code },
+  return await db.orm.public.Permission.upsert({
+    conflictOn: ["code"],
     update: {
       label: permDef.label,
       description: permDef.description,
@@ -124,14 +125,14 @@ async function createOrUpdatePermission(
 // Main Seeder Function
 // ========================================
 
-export async function seedRolesAndPermissions(prisma: PrismaClient) {
+export async function seedRolesAndPermissions(db: PostgresClient<Contract>) {
   // Step 1: Create Roles
   console.log("Creating roles...");
-  const createdRoles = new Map<string, any>();
+  const createdRoles = new Map<string, { id: number; name: string }>();
 
   for (const roleDef of roleDefinitions) {
-    const role = await prisma.role.upsert({
-      where: { name: roleDef.name },
+    const role = await db.orm.public.Role.upsert({
+      conflictOn: ["name"],
       update: {
         byPassAllFeatures: roleDef.byPassAllFeatures,
         isActive: roleDef.isActive,
@@ -140,21 +141,21 @@ export async function seedRolesAndPermissions(prisma: PrismaClient) {
       create: roleDef,
     });
 
-    createdRoles.set(role.name, role);
+    createdRoles.set(role.name, role as any);
     console.log(`✓ Created/Updated role: ${role.name} (ID: ${role.id})`);
   }
 
   // Step 2: Create Permissions (Two-Pass for parent-child relationships)
   console.log("\nCreating permissions...");
-  const createdPermissions = new Map<string, any>();
+  const createdPermissions = new Map<string, { id: number; code: string }>();
 
   // Pass 1: Create parent permissions
   const parentPermissions = permissionDefinitions.filter(
     (p) => p.parentCode === null,
   );
   for (const permDef of parentPermissions) {
-    const permission = await createOrUpdatePermission(prisma, permDef, null);
-    createdPermissions.set(permission.code, permission);
+    const permission = await createOrUpdatePermission(db, permDef, null);
+    createdPermissions.set(permission.code, permission as any);
     console.log(
       `✓ Created/Updated permission: ${permission.code} (ID: ${permission.id})`,
     );
@@ -167,11 +168,11 @@ export async function seedRolesAndPermissions(prisma: PrismaClient) {
   for (const permDef of childPermissions) {
     const parentPermission = createdPermissions.get(permDef.parentCode!);
     const permission = await createOrUpdatePermission(
-      prisma,
+      db,
       permDef,
-      parentPermission?.id,
+      parentPermission?.id ?? null,
     );
-    createdPermissions.set(permission.code, permission);
+    createdPermissions.set(permission.code, permission as any);
     console.log(
       `✓ Created/Updated permission: ${permission.code} (ID: ${permission.id})`,
     );
@@ -196,15 +197,15 @@ export async function seedRolesAndPermissions(prisma: PrismaClient) {
       continue;
     }
 
-    // Batch create role-permission assignments
-    await prisma.rolePermission.createMany({
-      data: permissionIds.map((permissionId) => ({
+    // Batch create role-permission assignments; skipDuplicates: baris yang sudah ada tidak ditulis dua kali.
+    await db.orm.public.RolePermission.createAndCount(
+      permissionIds.map((permissionId) => ({
         roleId: role.id,
         permissionId: permissionId!,
         createdBy: "system",
       })),
-      skipDuplicates: true,
-    });
+      { onConflict: "skip" },
+    );
 
     console.log(
       `✓ Assigned ${permissionIds.length} permissions to ${role.name}`,

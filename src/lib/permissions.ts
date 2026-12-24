@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 
 /**
  * Check if a user has a specific permission
@@ -11,33 +11,18 @@ export async function hasPermission(
   permissionCode: string
 ): Promise<boolean> {
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        role: {
-          select: {
-            byPassAllFeatures: true,
-            RolePermission: {
-              select: {
-                permission: {
-                  select: {
-                    code: true,
-                  },
-                },
-              },
-              where: {
-                permission: {
-                  code: permissionCode,
-                  isActive: true,
-                },
-              },
-            },
-          },
-        },
-      },
-    });
+    const user = await db()
+      .orm.public.User.select("id")
+      .include("role", (role) =>
+        role
+          .select("byPassAllFeatures")
+          .include("RolePermission", (rp) =>
+            rp.include("permission", (p) => p.select("code", "isActive")),
+          ),
+      )
+      .first({ id: userId });
 
-    if (!user) {
+    if (!user || !user.role) {
       return false;
     }
 
@@ -47,7 +32,9 @@ export async function hasPermission(
     }
 
     // Check if user has the specific permission
-    return user.role.RolePermission.length > 0;
+    return user.role.RolePermission.some(
+      (rp) => rp.permission?.code === permissionCode && rp.permission?.isActive,
+    );
   } catch (error) {
     console.error("Error checking permission:", error);
     return false;

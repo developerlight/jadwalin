@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/permissions";
 
 /**
@@ -22,33 +22,13 @@ export async function handleGET(
     // Check permission
     await requirePermission(session.user.id, "user");
 
-    const user = await prisma.user.findFirst({
-      where: {
-        id: id,
-        deletedAt: null, // Only fetch non-deleted users
-      },
-      select: {
-        id: true,
-        username: true,
-        email: true,
-        name: true,
-        image: true,
-        emailVerified: true,
-        status: true,
-        roleId: true,
-        createdAt: true,
-        updatedAt: true,
-        role: {
-          select: {
-            id: true,
-            name: true,
-            description: true,
-            byPassAllFeatures: true,
-            isActive: true,
-          },
-        },
-      },
-    });
+    const user = await db()
+      .orm.public.User.where({ id })
+      .where({ deletedAt: null }) // Only fetch non-deleted users
+      .include("role", (r) =>
+        r.select("id", "name", "description", "byPassAllFeatures", "isActive"),
+      )
+      .first();
 
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });

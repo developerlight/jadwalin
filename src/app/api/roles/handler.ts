@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/permissions";
 
 /**
@@ -19,19 +19,11 @@ export async function handleGET(request: NextRequest) {
     await requirePermission(session.user.id, "user");
 
     // Fetch all active roles
-    const roles = await prisma.role.findMany({
-      where: {
-        isActive: true,
-      },
-      select: {
-        id: true,
-        name: true,
-        description: true,
-      },
-      orderBy: {
-        name: "asc",
-      },
-    });
+    const roles = await db()
+      .orm.public.Role.select("id", "name", "description")
+      .where({ isActive: true })
+      .orderBy((r) => r.name.asc())
+      .all();
 
     return NextResponse.json({ data: roles });
   } catch (error: any) {

@@ -1,39 +1,42 @@
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 import type { Blok, HariWaktu, Masalah } from "@/lib/engine";
-import type { JadwalBlok, Prisma } from "@/generated/prisma/client";
+import type { Models } from "@/prisma/contract";
 
 export async function ambilPengaturan() {
-  return prisma.pengaturanSekolah.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
+  return db().orm.public.PengaturanSekolah.upsert({ create: { id: 1 }, update: {} });
 }
 
 export async function ambilHari(): Promise<HariWaktu[]> {
-  const hari = await prisma.hariSekolah.findMany({ where: { aktif: true }, orderBy: { hari: "asc" } });
+  const hari = await db()
+    .orm.public.HariSekolah.where({ aktif: true })
+    .orderBy((h) => h.hari.asc())
+    .all();
   return hari.map((h) => ({ hari: h.hari, jamMulai: h.jamMulai, slots: h.slots as unknown as HariWaktu["slots"] }));
 }
 
 /** Mengumpulkan data master menjadi masukan mesin penjadwalan. */
 export async function ambilMasalah(waktu?: HariWaktu[] | null): Promise<Masalah> {
+  const d = db();
   const [hari, atur, guru, kelas, mapel, lab, tugas, larangan] = await Promise.all([
     waktu ? Promise.resolve(waktu) : ambilHari(),
     ambilPengaturan(),
-    prisma.guru.findMany({
-      select: { id: true, kode: true, nama: true, targetJp: true, maxJp: true, maxJpHari: true },
-      orderBy: { nama: "asc" },
-    }),
-    prisma.kelas.findMany({
-      select: { id: true, nama: true, tingkat: true, jurusanId: true },
-      orderBy: { nama: "asc" },
-    }),
-    prisma.mapel.findMany({ include: { lab: { select: { id: true } } }, orderBy: { nama: "asc" } }),
-    prisma.lab.findMany({
-      include: { jurusan: { select: { id: true } }, kelas: { select: { id: true } } },
-      orderBy: { nama: "asc" },
-    }),
-    prisma.penugasan.findMany({
-      select: { id: true, guruId: true, kelasId: true, mapelId: true, jp: true },
-      orderBy: { id: "asc" },
-    }),
-    prisma.larangan.findMany({ select: { tipe: true, refId: true, hari: true, jpKe: true } }),
+    d.orm.public.Guru.select("id", "kode", "nama", "targetJp", "maxJp", "maxJpHari")
+      .orderBy((g) => g.nama.asc())
+      .all(),
+    d.orm.public.Kelas.select("id", "nama", "tingkat", "jurusanId")
+      .orderBy((k) => k.nama.asc())
+      .all(),
+    d.orm.public.Mapel.include("lab", (l) => l.select("id"))
+      .orderBy((m) => m.nama.asc())
+      .all(),
+    d.orm.public.Lab.include("jurusan", (j) => j.select("id"))
+      .include("kelas", (k) => k.select("id"))
+      .orderBy((l) => l.nama.asc())
+      .all(),
+    d.orm.public.Penugasan.select("id", "guruId", "kelasId", "mapelId", "jp")
+      .orderBy((p) => p.id.asc())
+      .all(),
+    d.orm.public.Larangan.select("tipe", "refId", "hari", "jpKe").all(),
   ]);
   return {
     hari,
@@ -62,7 +65,9 @@ export async function ambilMasalah(waktu?: HariWaktu[] | null): Promise<Masalah>
   };
 }
 
-export function keBlok(r: JadwalBlok): Blok {
+export function keBlok(
+  r: Pick<Models.public_JadwalBlok, "id" | "penugasanId" | "guruId" | "kelasId" | "mapelId" | "labId" | "durasi" | "hari" | "mulai" | "terkunci">,
+): Blok {
   return {
     id: r.id,
     tugasId: r.penugasanId,
@@ -77,7 +82,21 @@ export function keBlok(r: JadwalBlok): Blok {
   };
 }
 
-export function keBaris(jadwalId: number, b: Blok): Prisma.JadwalBlokCreateManyInput {
+/** Baris baru untuk tabel JadwalBlok. */
+export type BarisBlok = {
+  jadwalId: number;
+  penugasanId: number | null;
+  guruId: number;
+  kelasId: number;
+  mapelId: number;
+  labId: number | null;
+  durasi: number;
+  hari: number | null;
+  mulai: number | null;
+  terkunci: boolean;
+};
+
+export function keBaris(jadwalId: number, b: Blok): BarisBlok {
   return {
     jadwalId,
     penugasanId: b.tugasId,
@@ -93,10 +112,10 @@ export function keBaris(jadwalId: number, b: Blok): Prisma.JadwalBlokCreateManyI
 }
 
 export async function ambilJadwal(id: number, hanyaFinal = false) {
-  const jadwal = await prisma.jadwal.findFirst({
-    where: { id, ...(hanyaFinal ? { status: "FINAL" as const } : {}) },
-    include: { blok: { orderBy: { id: "asc" } } },
-  });
+  const d = db();
+  let kueri = d.orm.public.Jadwal.where({ id });
+  if (hanyaFinal) kueri = kueri.where({ status: "FINAL" });
+  const jadwal = await kueri.include("blok", (b) => b.orderBy((x) => x.id.asc())).first();
   if (!jadwal) return null;
   const waktu = jadwal.status === "DRAFT" ? null : (jadwal.waktu as unknown as HariWaktu[] | null);
   const masalah = await ambilMasalah(waktu);

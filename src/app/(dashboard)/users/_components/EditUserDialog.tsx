@@ -3,7 +3,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import type { User } from "@/generated/prisma/client";
+import type { User } from "@/types/db";
 import { pesanError } from "@/components/app/Halaman";
 import axios from "@/lib/axios";
 import {

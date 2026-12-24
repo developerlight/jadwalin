@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { or } from "@prisma/orm-postgres/orm-client";
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/permissions";
 import { hash } from "bcryptjs";
 import { z } from "zod";
@@ -19,29 +20,6 @@ const createUserSchema = z.object({
   roleId: z.number().int().positive("Pilih peran"),
   status: z.boolean().default(true),
 });
-
-// Select fields for user response
-const userSelectFields = {
-  id: true,
-  username: true,
-  email: true,
-  name: true,
-  image: true,
-  emailVerified: true,
-  status: true,
-  roleId: true,
-  createdAt: true,
-  updatedAt: true,
-  role: {
-    select: {
-      id: true,
-      name: true,
-      description: true,
-      byPassAllFeatures: true,
-      isActive: true,
-    },
-  },
-};
 
 /**
  * POST /api/users
@@ -77,14 +55,13 @@ export async function handlePOST(request: NextRequest) {
     }
 
     const { username, email, password, name, roleId, status } = validation.data;
+    const d = db();
 
     // 1. Check if username/email already exists in ACTIVE users
-    const activeUser = await prisma.user.findFirst({
-      where: {
-        OR: [{ username }, { email }],
-        deletedAt: null,
-      },
-    });
+    const activeUser = await d.orm.public.User
+      .where({ deletedAt: null })
+      .where((u) => or(u.username.eq(username), u.email.eq(email)))
+      .first();
 
     if (activeUser) {
       const field = activeUser.username === username ? "Username" : "Email";
@@ -95,19 +72,11 @@ export async function handlePOST(request: NextRequest) {
     }
 
     // 2. Check if username/email exists in DELETED users
-    const deletedUser = await prisma.user.findFirst({
-      where: {
-        OR: [{ username }, { email }],
-        deletedAt: { not: null },
-      },
-      select: {
-        id: true,
-        username: true,
-        email: true,
-        name: true,
-        deletedAt: true,
-      },
-    });
+    const deletedUser = await d.orm.public.User
+      .select("id", "username", "email", "name", "deletedAt")
+      .where((u) => u.deletedAt.isNotNull())
+      .where((u) => or(u.username.eq(username), u.email.eq(email)))
+      .first();
 
     // 3. If deleted user found and NOT a restore request, return canRestore response
     if (deletedUser && !isRestore) {
@@ -122,9 +91,7 @@ export async function handlePOST(request: NextRequest) {
     }
 
     // Validate role exists and is active
-    const role = await prisma.role.findUnique({
-      where: { id: roleId },
-    });
+    const role = await d.orm.public.Role.first({ id: roleId });
 
     if (!role) {
       return NextResponse.json({ error: "Peran tidak ditemukan" }, { status: 404 });
@@ -140,11 +107,17 @@ export async function handlePOST(request: NextRequest) {
     // Hash password
     const hashedPassword = await hash(password, 10);
 
+    // Select fields for user response
+    const denganRole = (c: typeof d.orm.public.User) =>
+      c.include("role", (r) =>
+        r.select("id", "name", "description", "byPassAllFeatures", "isActive"),
+      );
+
     // 4. If restore request and deleted user found, restore the user
     if (deletedUser && isRestore) {
-      const restoredUser = await prisma.user.update({
-        where: { id: deletedUser.id },
-        data: {
+      const restoredUser = await denganRole(d.orm.public.User)
+        .where({ id: deletedUser.id })
+        .updateFirst({
           username,
           email,
           password: hashedPassword,
@@ -152,9 +125,7 @@ export async function handlePOST(request: NextRequest) {
           roleId,
           status,
           deletedAt: null, // Clear soft delete
-        },
-        select: userSelectFields,
-      });
+        });
 
       return NextResponse.json(
         { data: restoredUser, message: "User restored successfully", restored: true },
@@ -163,16 +134,13 @@ export async function handlePOST(request: NextRequest) {
     }
 
     // 5. Create new user
-    const user = await prisma.user.create({
-      data: {
-        username,
-        email,
-        password: hashedPassword,
-        name,
-        roleId,
-        status,
-      },
-      select: userSelectFields,
+    const user = await denganRole(d.orm.public.User).create({
+      username,
+      email,
+      password: hashedPassword,
+      name,
+      roleId,
+      status,
     });
 
     return NextResponse.json(

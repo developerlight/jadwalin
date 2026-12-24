@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/permissions";
 
 /**
@@ -29,24 +29,15 @@ export async function handleDELETE(
         { status: 403 }
       );
     }
+    const d = db();
 
     // Check if user exists and get their role
-    const userToDelete = await prisma.user.findFirst({
-      where: {
-        id: id,
-        deletedAt: null, // Only find non-deleted users
-      },
-      select: {
-        id: true,
-        username: true,
-        email: true,
-        role: {
-          select: {
-            byPassAllFeatures: true,
-          },
-        },
-      },
-    });
+    const userToDelete = await d.orm.public.User
+      .select("id", "username", "email")
+      .include("role", (r) => r.select("byPassAllFeatures"))
+      .where({ id })
+      .where({ deletedAt: null }) // Only find non-deleted users
+      .first();
 
     if (!userToDelete) {
       return NextResponse.json(
@@ -56,15 +47,11 @@ export async function handleDELETE(
     }
 
     // Prevent deleting the last super admin
-    if (userToDelete.role.byPassAllFeatures) {
-      const superAdminCount = await prisma.user.count({
-        where: {
-          role: {
-            byPassAllFeatures: true,
-          },
-          deletedAt: null, // Count only active super admins
-        },
-      });
+    if (userToDelete.role && (userToDelete.role as unknown as { byPassAllFeatures: boolean }).byPassAllFeatures) {
+      const { n: superAdminCount } = await d.orm.public.User
+        .where({ deletedAt: null }) // Count only active super admins
+        .where((u: any) => u.role.byPassAllFeatures.eq(true))
+        .aggregate((a) => ({ n: a.count() }));
 
       if (superAdminCount <= 1) {
         return NextResponse.json(
@@ -75,12 +62,9 @@ export async function handleDELETE(
     }
 
     // SOFT DELETE: Update instead of delete
-    await prisma.user.update({
-      where: { id: id },
-      data: {
-        deletedAt: new Date(),
-        status: false, // Also mark as inactive
-      },
+    await d.orm.public.User.where({ id }).updateFirst({
+      deletedAt: new Date(),
+      status: false, // Also mark as inactive
     });
 
     return NextResponse.json(

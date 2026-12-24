@@ -7,5 +7,5 @@ export const GET = api("data.lihat", async ({ req, params }) => daftarMaster(jen
 export const POST = api("data.kelola", async ({ req, params }) => {
   const jenis = jenisDari(params.jenis);
   const data = skemaMaster[jenis].parse(await req.json());
-  return { data: await SUMBER[jenis].delegate.create({ data: SUMBER[jenis].simpan(data, false) }) };
+  return { data: await SUMBER[jenis].buat(data) };
 });

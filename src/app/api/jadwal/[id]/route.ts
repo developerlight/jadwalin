@@ -3,7 +3,7 @@ import { ApiError, api, idDari } from "@/lib/api-handler";
 import { ambilHari, ambilJadwal } from "@/lib/data";
 import { Konteks, Papan, alasanBelum, cekBentrok, cekSelisih, cekTarget } from "@/lib/engine";
 import { hasPermission } from "@/lib/permissions";
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 
 export const GET = api("jadwal", async ({ params, user }) => {
   const kelola = await hasPermission(user.id, "jadwal.kelola");
@@ -15,12 +15,12 @@ export const GET = api("jadwal", async ({ params, user }) => {
   const ctx = new Konteks(masalah);
   const papan = new Papan(ctx, bloks);
   const riwayat = kelola
-    ? await prisma.riwayatJadwal.findMany({
-        where: { jadwalId: jadwal.id },
-        select: { id: true, deskripsi: true, oleh: true, createdAt: true },
-        orderBy: { id: "desc" },
-        take: 20,
-      })
+    ? await db()
+        .orm.public.RiwayatJadwal.select("id", "deskripsi", "oleh", "createdAt")
+        .where({ jadwalId: jadwal.id })
+        .orderBy((r) => r.id.desc())
+        .limit(20)
+        .all()
     : [];
   return {
     jadwal: info,
@@ -44,8 +44,8 @@ const skema = z.object({
 export const PATCH = api("jadwal.kelola", async ({ req, params }) => {
   const id = idDari(params.id);
   const { nama, status, versi } = skema.parse(await req.json());
-  if (nama) await prisma.jadwal.update({ where: { id }, data: { nama } });
-  if (status === "DRAFT") await prisma.jadwal.update({ where: { id }, data: { status, finalAt: null } });
+  if (nama) await db().orm.public.Jadwal.where({ id }).updateFirst({ nama });
+  if (status === "DRAFT") await db().orm.public.Jadwal.where({ id }).updateFirst({ status, finalAt: null });
   if (status === "FINAL") {
     const isi = await ambilJadwal(id);
     if (!isi) throw new ApiError(404, "Jadwal tidak ditemukan");
@@ -58,21 +58,29 @@ export const PATCH = api("jadwal.kelola", async ({ req, params }) => {
     const target = cekTarget(isi.masalah).length;
     if (target > 0) throw new ApiError(400, `JP ${target} guru belum sesuai target. Perbaiki penugasan atau target guru lebih dulu.`);
     const waktu = await ambilHari();
-    await prisma.$transaction(async (tx) => {
-      const { count } = await tx.jadwal.updateMany({
-        where: { id, versi: versi ?? isi.jadwal.versi },
-        data: { status: "FINAL", finalAt: new Date(), waktu: waktu as any, versi: { increment: 1 } },
-      });
+    await db().transaction(async (tx) => {
+      const count = await tx.orm.public.Jadwal
+        .where({ id, versi: versi ?? isi.jadwal.versi })
+        .updateAndCount((j, { fns }) => ({
+          status: "FINAL" as const,
+          finalAt: new Date(),
+          waktu: waktu as never,
+          versi: fns.raw`${j.versi} + 1`.returns("pg/int4@1"),
+        }));
       if (count === 0) throw new ApiError(409, "Jadwal baru saja diubah orang lain. Muat ulang halaman ini.");
       // Hanya satu jadwal final yang berlaku.
-      await tx.jadwal.updateMany({ where: { id: { not: id }, status: "FINAL" }, data: { status: "ARSIP" } });
+      await tx.orm.public.Jadwal
+        .where({ status: "FINAL" })
+        .where((j) => j.id.neq(id))
+        .updateAll({ status: "ARSIP" });
     });
   }
 });
 
 export const DELETE = api("jadwal.kelola", async ({ params }) => {
   const id = idDari(params.id);
-  const j = await prisma.jadwal.findUniqueOrThrow({ where: { id } });
+  const j = await db().orm.public.Jadwal.first({ id });
+  if (!j) throw new ApiError(404, "Data tidak ditemukan");
   if (j.status === "FINAL") throw new ApiError(400, "Jadwal final tidak bisa dihapus. Kembalikan ke draf lebih dulu.");
-  await prisma.jadwal.delete({ where: { id } });
+  await db().orm.public.Jadwal.where({ id }).deleteFirst();
 });

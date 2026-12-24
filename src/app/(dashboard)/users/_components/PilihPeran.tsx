@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Pilih } from "@/components/app/Pilih";
 import { Button } from "@/components/ui/button";
-import type { Role } from "@/generated/prisma/client";
+import type { Role } from "@/types/db";
 import axios from "@/lib/axios";
 
 interface Props {
