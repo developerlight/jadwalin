@@ -29,7 +29,9 @@ async function main() {
   console.log("\n----------------------------------------");
 }
 
-main().catch((e) => {
-  console.error("Error during seed:", e);
-  process.exit(1);
-});
+main()
+  .catch((e) => {
+    console.error("Error during seed:", e);
+    process.exitCode = 1;
+  })
+  .finally(() => db.close());

@@ -11,6 +11,8 @@ export default definePrismaConfig({
       requiredCapabilities: [...postgres17, ...postgresDriver],
     }),
     output: "src/prisma",
+    // Dipakai perintah database seperti `npm run db:migrate`.
+    db: { connection: process.env.DATABASE_URL },
   }),
   deploy: defineConfig({
     entry: "./module.mjs",

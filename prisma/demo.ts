@@ -58,6 +58,7 @@ async function main() {
         nama: l.nama,
         jurusan: (jr) => jr.connect(l.jurusan.map((k) => ({ id: j.get(k)! }))),
       });
+    const ruang = new Map((await tx.orm.public.Lab.all()).map((x) => [x.kode, x.id]));
     for (const { kode, nama, prioritas, durasiIdeal, butuhLab, lab } of data.mapel)
       await tx.orm.public.Mapel.create({
         kode,
@@ -65,7 +66,7 @@ async function main() {
         prioritas,
         durasiIdeal,
         butuhLab,
-        lab: (lb) => lb.connect((lab ?? []).map((k) => ({ id: j.get(k)! })).filter((x) => x.id !== undefined)),
+        lab: (lb) => lb.connect((lab ?? []).map((k) => ({ id: ruang.get(k)! }))),
       });
     await tx.orm.public.Guru.createAll(data.guru);
     const wali = new Map((await tx.orm.public.Guru.all()).map((x) => [x.kode, x.id]));
@@ -96,7 +97,9 @@ async function main() {
   console.log(`Data contoh ditambahkan: ${data.kelas.length} kelas, ${data.guru.length} guru, ${data.tugas.length} penugasan.`);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(() => db.close());

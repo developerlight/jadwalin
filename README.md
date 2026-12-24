@@ -18,6 +18,8 @@ npm run db:demo           # opsional: data contoh 6 jurusan, 26 kelas, 45 guru
 npm run dev
 ```
 
+Untuk database online di [Prisma Console](https://console.prisma.io), simpan alamatnya di file `.env.online` dengan isi `DATABASE_URL="..."`, lalu jalankan `npm run db:online`. Perintah itu membuat tabel, akun awal, dan data contoh tanpa menyentuh database lokal. File `.env.online` tidak ikut git.
+
 `db:demo` berhenti bila data sekolah sudah terisi. `npm run db:demo -- --ganti` menghapus permanen semua data sekolah dan jadwal, lalu mengisi data contoh. Akun dan pengaturan sekolah tetap.
 
 Buka http://localhost:3000. Akun awal: `superadmin` / `123456`. Ganti passwordnya di menu Pengguna sebelum aplikasi dipakai.

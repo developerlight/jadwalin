@@ -9,8 +9,10 @@
     "lint": "eslint",
     "test": "tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
+    "db:migrate": "prisma db migrate --no-advance-ref",
     "db:seed": "tsx prisma/seed.ts",
-    "db:demo": "tsx prisma/demo.ts"
+    "db:demo": "tsx prisma/demo.ts",
+    "db:online": "tsx prisma/online.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.2",
