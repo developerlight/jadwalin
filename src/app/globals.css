@@ -1,0 +1,144 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-jakarta);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-tinggi: var(--tinggi);
+  --color-tinggi-garis: var(--tinggi-garis);
+  --color-sedang: var(--sedang);
+  --color-sedang-garis: var(--sedang-garis);
+  --color-rendah: var(--rendah);
+  --color-rendah-garis: var(--rendah-garis);
+  --color-kapur: var(--kapur);
+  --color-kapur-garis: var(--kapur-garis);
+  --color-kapur-teks: var(--kapur-teks);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* Hijau papan tulis untuk tindakan utama, kuning kapur untuk hal yang perlu perhatian. */
+:root {
+  --radius: 0.5rem;
+  --background: #ffffff;
+  --foreground: #17211d;
+  --card: #ffffff;
+  --card-foreground: #17211d;
+  --popover: #ffffff;
+  --popover-foreground: #17211d;
+  --primary: #1f5c4a;
+  --primary-foreground: #ffffff;
+  --secondary: #edf2ef;
+  --secondary-foreground: #17211d;
+  --muted: #f3f6f4;
+  --muted-foreground: #52605a;
+  --accent: #e4ede8;
+  --accent-foreground: #17211d;
+  --destructive: #b3261e;
+  --border: #d9e1dd;
+  --input: #84918b;
+  --ring: #1f5c4a;
+  --tinggi: #cfe5da;
+  --tinggi-garis: #1f5c4a;
+  --sedang: #e3eaf3;
+  --sedang-garis: #4d6a8f;
+  --rendah: #f3f1ea;
+  --rendah-garis: #857c63;
+  --kapur: #fdf0c8;
+  --kapur-garis: #a87400;
+  --kapur-teks: #5e4100;
+}
+
+.dark {
+  --background: #101714;
+  --foreground: #e8efeb;
+  --card: #18211d;
+  --card-foreground: #e8efeb;
+  --popover: #18211d;
+  --popover-foreground: #e8efeb;
+  --primary: #8fd0b5;
+  --primary-foreground: #0d2119;
+  --secondary: #25312b;
+  --secondary-foreground: #e8efeb;
+  --muted: #1f2a25;
+  --muted-foreground: #a9b8b0;
+  --accent: #2a3831;
+  --accent-foreground: #e8efeb;
+  --destructive: #ff8f85;
+  --border: #303d37;
+  --input: #74847c;
+  --ring: #8fd0b5;
+  --tinggi: #1f4a3b;
+  --tinggi-garis: #8fd0b5;
+  --sedang: #26364a;
+  --sedang-garis: #8fadd4;
+  --rendah: #35322a;
+  --rendah-garis: #b3a988;
+  --kapur: #43350f;
+  --kapur-garis: #e0b23f;
+  --kapur-teks: #fbe3a0;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  /* Layar sentuh butuh sasaran jari minimal 44px. */
+  @media (pointer: coarse) {
+    [data-slot="button"],
+    [data-slot="input"],
+    [data-slot="select-trigger"],
+    [data-slot="tabs-trigger"] {
+      min-height: 44px;
+    }
+    [data-slot="button"][data-ikon] {
+      min-width: 44px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Di luar layer agar tidak kalah oleh kelas outline-none bawaan shadcn. */
+:focus-visible {
+  outline: 3px solid var(--ring) !important;
+  outline-offset: 2px;
+}
+main:focus-visible,
+[role="menu"]:focus-visible,
+[role="dialog"]:focus-visible,
+[data-slot="command-input"]:focus-visible {
+  outline: none !important;
+}

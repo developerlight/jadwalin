@@ -1,0 +1,277 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Akun dan hak akses (dari starter kit) ----------
+
+model User {
+  id            String    @id @default(cuid())
+  username      String    @unique
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  password      String
+  roleId        Int
+  status        Boolean   @default(true)
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  role          Role      @relation(fields: [roleId], references: [id])
+
+  @@index([username])
+  @@index([status, deletedAt])
+}
+
+model Role {
+  id                Int              @id @default(autoincrement())
+  name              String           @unique
+  description       String?
+  byPassAllFeatures Boolean          @default(false)
+  isActive          Boolean          @default(true)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  User              User[]
+  RolePermission    RolePermission[]
+}
+
+model Permission {
+  id             Int              @id @default(autoincrement())
+  code           String           @unique
+  label          String           @unique
+  href           String?
+  description    String?
+  icon           String?
+  module         String?
+  isSection      Boolean          @default(false)
+  sequence       Float            @default(0)
+  parentId       Int?
+  showOnSidebar  Boolean          @default(false)
+  isActive       Boolean          @default(true)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  parent         Permission?      @relation("children", fields: [parentId], references: [id])
+  children       Permission[]     @relation("children")
+  RolePermission RolePermission[]
+
+  @@index([parentId])
+  @@index([sequence])
+  @@index([module])
+}
+
+model RolePermission {
+  id           Int        @id @default(autoincrement())
+  roleId       Int
+  permissionId Int
+  createdAt    DateTime   @default(now())
+  createdBy    String?
+  role         Role       @relation(fields: [roleId], references: [id])
+  permission   Permission @relation(fields: [permissionId], references: [id])
+
+  @@unique([roleId, permissionId])
+  @@index([roleId])
+  @@index([permissionId])
+}
+
+// ---------- Pengaturan ----------
+
+model PengaturanSekolah {
+  id                  Int      @id @default(1)
+  namaSekolah         String   @default("")
+  alamat              String   @default("")
+  kota                String   @default("")
+  tahunAjaran         String   @default("")
+  semester            String   @default("Ganjil")
+  ttd1Jabatan         String   @default("Kepala Sekolah")
+  ttd1Nama            String   @default("")
+  ttd1Nip             String   @default("")
+  ttd2Jabatan         String   @default("Waka Kurikulum")
+  ttd2Nama            String   @default("")
+  ttd2Nip             String   @default("")
+  bolehLewatIstirahat Boolean  @default(true)
+  mapelBedaHari       Boolean  @default(true)
+  updatedAt           DateTime @updatedAt
+}
+
+// slots: [{ tipe: "JP" | "ISTIRAHAT" | "KEGIATAN", nama, durasi }]
+model HariSekolah {
+  hari     Int     @id // 1 = Senin ... 7 = Minggu
+  aktif    Boolean @default(false)
+  jamMulai String  @default("07:00")
+  slots    Json
+}
+
+// ---------- Data master ----------
+
+model Jurusan {
+  id        Int      @id @default(autoincrement())
+  kode      String   @unique
+  nama      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  kelas     Kelas[]
+  lab       Lab[]
+}
+
+model Guru {
+  id        Int          @id @default(autoincrement())
+  kode      String       @unique
+  nama      String
+  nip       String       @default("")
+  targetJp  Int
+  maxJp     Int
+  maxJpHari Int?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  penugasan Penugasan[]
+  blok      JadwalBlok[]
+  waliKelas Kelas[]
+}
+
+model Kelas {
+  id          Int          @id @default(autoincrement())
+  nama        String       @unique
+  tingkat     String
+  jurusanId   Int
+  waliKelasId Int?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  jurusan     Jurusan      @relation(fields: [jurusanId], references: [id], onDelete: Restrict)
+  waliKelas   Guru?        @relation(fields: [waliKelasId], references: [id], onDelete: SetNull)
+  penugasan   Penugasan[]
+  blok        JadwalBlok[]
+  lab         Lab[]
+}
+
+// Tanpa jurusan dan kelas berarti boleh dipakai semua kelas.
+model Lab {
+  id        Int          @id @default(autoincrement())
+  kode      String       @unique
+  nama      String
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  jurusan   Jurusan[]
+  kelas     Kelas[]
+  mapel     Mapel[]
+  blok      JadwalBlok[]
+}
+
+enum Prioritas {
+  TINGGI
+  SEDANG
+  RENDAH
+}
+
+// butuhLab tanpa daftar lab berarti boleh memakai lab mana pun yang mengizinkan kelasnya.
+model Mapel {
+  id           Int          @id @default(autoincrement())
+  kode         String       @unique
+  nama         String
+  prioritas    Prioritas    @default(SEDANG)
+  durasiIdeal  Int          @default(2)
+  bolehDipecah Boolean      @default(true)
+  butuhLab     Boolean      @default(false)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  lab          Lab[]
+  penugasan    Penugasan[]
+  blok         JadwalBlok[]
+}
+
+model Penugasan {
+  id        Int          @id @default(autoincrement())
+  guruId    Int
+  kelasId   Int
+  mapelId   Int
+  jp        Int
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  guru      Guru         @relation(fields: [guruId], references: [id], onDelete: Restrict)
+  kelas     Kelas        @relation(fields: [kelasId], references: [id], onDelete: Restrict)
+  mapel     Mapel        @relation(fields: [mapelId], references: [id], onDelete: Restrict)
+  blok      JadwalBlok[]
+
+  @@unique([kelasId, mapelId, guruId])
+  @@index([guruId])
+}
+
+enum TipeSumber {
+  GURU
+  KELAS
+  LAB
+}
+
+model Larangan {
+  id    Int        @id @default(autoincrement())
+  tipe  TipeSumber
+  refId Int
+  hari  Int
+  jpKe  Int
+
+  @@unique([tipe, refId, hari, jpKe])
+}
+
+// ---------- Jadwal ----------
+
+enum StatusJadwal {
+  DRAFT
+  FINAL
+  ARSIP
+}
+
+// waktu: salinan jam sekolah saat difinalkan, agar dokumen lama tidak ikut berubah.
+model Jadwal {
+  id          Int             @id @default(autoincrement())
+  nama        String
+  status      StatusJadwal    @default(DRAFT)
+  tahunAjaran String
+  semester    String
+  versi       Int             @default(1)
+  waktu       Json?
+  finalAt     DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  blok        JadwalBlok[]
+  riwayat     RiwayatJadwal[]
+}
+
+// hari kosong berarti belum terjadwal.
+model JadwalBlok {
+  id          Int        @id @default(autoincrement())
+  jadwalId    Int
+  penugasanId Int?
+  guruId      Int
+  kelasId     Int
+  mapelId     Int
+  labId       Int?
+  durasi      Int
+  hari        Int?
+  mulai       Int?
+  terkunci    Boolean    @default(false)
+  jadwal      Jadwal     @relation(fields: [jadwalId], references: [id], onDelete: Cascade)
+  penugasan   Penugasan? @relation(fields: [penugasanId], references: [id], onDelete: SetNull)
+  guru        Guru       @relation(fields: [guruId], references: [id], onDelete: Restrict)
+  kelas       Kelas      @relation(fields: [kelasId], references: [id], onDelete: Restrict)
+  mapel       Mapel      @relation(fields: [mapelId], references: [id], onDelete: Restrict)
+  lab         Lab?       @relation(fields: [labId], references: [id], onDelete: Restrict)
+
+  @@index([jadwalId])
+}
+
+// sebelum: susunan blok sebelum perubahan, dipakai untuk mengurungkan.
+model RiwayatJadwal {
+  id        Int      @id @default(autoincrement())
+  jadwalId  Int
+  deskripsi String
+  oleh      String
+  sebelum   Json
+  createdAt DateTime @default(now())
+  jadwal    Jadwal   @relation(fields: [jadwalId], references: [id], onDelete: Cascade)
+
+  @@index([jadwalId])
+}
