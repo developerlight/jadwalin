@@ -1,17 +1,15 @@
-import { PrismaClient } from "../../src/generated/prisma/client";
+import type { PostgresClient } from "@prisma/orm-postgres/runtime";
+import type { Contract } from "../../src/prisma/contract";
 import * as bcrypt from "bcryptjs";
 
-export async function seedUsers(
-  prisma: PrismaClient,
-  superAdminRoleId: number
-) {
+export async function seedUsers(db: PostgresClient<Contract>, superAdminRoleId: number) {
   console.log("\nCreating super admin user...");
 
   const hashedPassword = await bcrypt.hash("123456", 10);
 
-  const superAdminUser = await prisma.user.upsert({
-    where: { email: "admin@example.com" },
+  const superAdminUser = await db.orm.public.User.upsert({
     // Seed boleh diulang tanpa mengembalikan kata sandi yang sudah diganti.
+    conflictOn: ["email"],
     update: { roleId: superAdminRoleId },
     create: {
       username: "superadmin",

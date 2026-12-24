@@ -1,15 +1,15 @@
-import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+import { db } from "@/lib/db";
 
 // Cache to reduce DB queries (30-second TTL)
 const statusCache = new Map<
   string,
-  { status: boolean; deletedAt: Date | null; timestamp: number }
+  { status: boolean; deletedAt: Date | string | null; timestamp: number }
 >();
 const CACHE_DURATION = 30000; // 30 seconds
 
-export default auth(async (req) => {
+export default auth(async (req: any) => {
   const isAuthenticated = !!req.auth;
   const isAuthPage = req.nextUrl.pathname.startsWith("/login");
 
@@ -32,7 +32,7 @@ export default auth(async (req) => {
     const now = Date.now();
 
     let isActive = true;
-    let deletedAt = null;
+    let deletedAt: Date | string | null = null;
 
     if (cached && now - cached.timestamp < CACHE_DURATION) {
       // Use cached value
@@ -40,10 +40,9 @@ export default auth(async (req) => {
       deletedAt = cached.deletedAt;
     } else {
       // Fetch from DB
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { status: true, deletedAt: true },
-      });
+      const user = await db()
+        .orm.public.User.select("status", "deletedAt")
+        .first({ id: userId });
 
       if (!user) {
         statusCache.delete(userId);

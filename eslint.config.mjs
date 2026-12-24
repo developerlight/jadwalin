@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Berkas hasil emit Prisma ORM 8 dan snapshot migrasinya:
+    "src/prisma/**",
+    "migrations/**",
   ]),
   {
     rules: {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/permissions";
 import { hash } from "bcryptjs";
 import { z } from "zod";
@@ -73,18 +73,14 @@ export async function handlePUT(
 
     const { username, email, password, name, roleId, status, image } =
       validation.data;
+    const d = db();
 
     // Check if user exists
-    const existingUser = await prisma.user.findFirst({
-      where: {
-        id: id,
-        deletedAt: null,
-      },
-      select: {
-        id: true,
-        roleId: true,
-      },
-    });
+    const existingUser = await d.orm.public.User
+      .select("id", "roleId")
+      .where({ id })
+      .where({ deletedAt: null })
+      .first();
 
     if (!existingUser) {
       return NextResponse.json({ error: "Pengguna tidak ditemukan" }, { status: 404 });
@@ -100,13 +96,11 @@ export async function handlePUT(
 
     // Check if username is already taken by another user
     if (username) {
-      const usernameTaken = await prisma.user.findFirst({
-        where: {
-          username,
-          NOT: { id: id },
-          deletedAt: null,
-        },
-      });
+      const usernameTaken = await d.orm.public.User
+        .where({ username })
+        .where((u) => u.id.neq(id))
+        .where({ deletedAt: null })
+        .first();
 
       if (usernameTaken) {
         return NextResponse.json(
@@ -118,13 +112,11 @@ export async function handlePUT(
 
     // Check if email is already taken by another user
     if (email) {
-      const emailTaken = await prisma.user.findFirst({
-        where: {
-          email,
-          NOT: { id: id },
-          deletedAt: null,
-        },
-      });
+      const emailTaken = await d.orm.public.User
+        .where({ email })
+        .where((u) => u.id.neq(id))
+        .where({ deletedAt: null })
+        .first();
 
       if (emailTaken) {
         return NextResponse.json(
@@ -136,9 +128,7 @@ export async function handlePUT(
 
     // Validate role if being updated
     if (roleId !== undefined) {
-      const role = await prisma.role.findUnique({
-        where: { id: roleId },
-      });
+      const role = await d.orm.public.Role.first({ id: roleId });
 
       if (!role) {
         return NextResponse.json({ error: "Peran tidak ditemukan" }, { status: 404 });
@@ -153,7 +143,7 @@ export async function handlePUT(
     }
 
     // Build update data
-    const updateData: any = {
+    const updateData: Record<string, unknown> = {
       username,
       email,
       name,
@@ -172,31 +162,12 @@ export async function handlePUT(
     }
 
     // Update user
-    const user = await prisma.user.update({
-      where: { id: id },
-      data: updateData,
-      select: {
-        id: true,
-        username: true,
-        email: true,
-        name: true,
-        image: true,
-        emailVerified: true,
-        status: true,
-        roleId: true,
-        createdAt: true,
-        updatedAt: true,
-        role: {
-          select: {
-            id: true,
-            name: true,
-            description: true,
-            byPassAllFeatures: true,
-            isActive: true,
-          },
-        },
-      },
-    });
+    const user = await d.orm.public.User
+      .where({ id })
+      .include("role", (r) =>
+        r.select("id", "name", "description", "byPassAllFeatures", "isActive"),
+      )
+      .updateFirst(updateData);
 
     return NextResponse.json(
       { data: user, message: "User updated successfully" },

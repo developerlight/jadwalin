@@ -12,7 +12,7 @@ import { TableRow, TableCell } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import type { FetchResult } from "@/types/pagination";
 import axiosInstance from "@/lib/axios";
-import { Role, User } from "@/generated/prisma/client";
+import type { Role, User } from "@/types/db";
 import { CreateUserDialog } from "./_components/CreateUserDialog";
 import { EditUserDialog } from "./_components/EditUserDialog";
 import { DeleteUserDialog } from "./_components/DeleteUserDialog";

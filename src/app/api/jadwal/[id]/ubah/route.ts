@@ -11,7 +11,7 @@ import {
   type Blok,
   type Masalah,
 } from "@/lib/engine";
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 
 const blok = z.object({
   id: z.number().int(),
@@ -54,7 +54,10 @@ export const POST = api("jadwal.kelola", async ({ req, params, user }) => {
     baru = selaraskan(masalah, bloks);
     deskripsi = "Menyesuaikan dengan penugasan terbaru";
   } else if (minta.aksi === "URUNGKAN") {
-    const r = await prisma.riwayatJadwal.findFirst({ where: { jadwalId: id }, orderBy: { id: "desc" } });
+    const r = await db()
+      .orm.public.RiwayatJadwal.where({ jadwalId: id })
+      .orderBy((x) => x.id.desc())
+      .first();
     if (!r) throw new ApiError(400, "Belum ada perubahan yang bisa diurungkan");
     hapusRiwayatId = r.id;
     baru = await pulihkan(r.sebelum as unknown as Blok[]);
@@ -83,16 +86,15 @@ export const POST = api("jadwal.kelola", async ({ req, params, user }) => {
     }
   }
 
-  await prisma.$transaction(async (tx) => {
-    const { count } = await tx.jadwal.updateMany({
-      where: { id, versi: minta.versi, status: "DRAFT" },
-      data: { versi: { increment: 1 } },
-    });
+  await db().transaction(async (tx) => {
+    const count = await tx.orm.public.Jadwal
+      .where({ id, versi: minta.versi, status: "DRAFT" })
+      .updateAndCount((j, { fns }) => ({ versi: fns.raw`${j.versi} + 1`.returns("pg/int4@1") }));
     if (count === 0) throw new ApiError(409, "Jadwal baru saja diubah orang lain. Muat ulang halaman ini.");
-    await tx.jadwalBlok.deleteMany({ where: { jadwalId: id } });
-    await tx.jadwalBlok.createMany({ data: baru.map((b) => keBaris(id, b)) });
-    if (hapusRiwayatId) await tx.riwayatJadwal.delete({ where: { id: hapusRiwayatId } });
-    else await tx.riwayatJadwal.create({ data: { jadwalId: id, deskripsi, oleh: user.nama, sebelum: bloks as any } });
+    await tx.orm.public.JadwalBlok.where({ jadwalId: id }).deleteAll();
+    if (baru.length) await tx.orm.public.JadwalBlok.createAll(baru.map((b) => keBaris(id, b)));
+    if (hapusRiwayatId) await tx.orm.public.RiwayatJadwal.where({ id: hapusRiwayatId }).deleteFirst();
+    else await tx.orm.public.RiwayatJadwal.create({ jadwalId: id, deskripsi, oleh: user.nama, sebelum: bloks as never });
   });
 });
 
@@ -123,12 +125,14 @@ function periksaIsi(m: Masalah, lama: Blok[], baru: Blok[]) {
 
 /** Data master bisa terhapus setelah riwayat disimpan, jadi rujukannya diperiksa dulu. */
 async function pulihkan(bloks: Blok[]): Promise<Blok[]> {
-  const [tugas, guru, kelas, mapel, lab] = await Promise.all(
-    [prisma.penugasan, prisma.guru, prisma.kelas, prisma.mapel, prisma.lab].map(async (d: any) => {
-      const r: { id: number }[] = await d.findMany({ select: { id: true } });
-      return new Set(r.map((x) => x.id));
-    }),
-  );
+  const d = db();
+  const [tugas, guru, kelas, mapel, lab] = await Promise.all([
+    d.orm.public.Penugasan.select("id").all(),
+    d.orm.public.Guru.select("id").all(),
+    d.orm.public.Kelas.select("id").all(),
+    d.orm.public.Mapel.select("id").all(),
+    d.orm.public.Lab.select("id").all(),
+  ].map(async (p) => new Set((await p).map((x) => x.id))));
   if (bloks.some((b) => !guru.has(b.guruId) || !kelas.has(b.kelasId) || !mapel.has(b.mapelId) || (b.labId !== null && !lab.has(b.labId))))
     throw new ApiError(400, "Perubahan ini tidak bisa diurungkan karena data guru, kelas, mapel, atau lab sudah dihapus");
   return bloks.map((b) => ({ ...b, tugasId: b.tugasId !== null && tugas.has(b.tugasId) ? b.tugasId : null }));

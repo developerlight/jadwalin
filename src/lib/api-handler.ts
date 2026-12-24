@@ -3,7 +3,7 @@ import { ZodError } from "zod";
 import "@/lib/zod-id";
 import { auth } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 
 export class ApiError extends Error {
   constructor(
@@ -29,10 +29,9 @@ export function api(izin: string, penangan: Penangan) {
     try {
       const session = await auth();
       if (!session?.user?.id) throw new ApiError(401, "Silakan login lebih dulu");
-      const akun = await prisma.user.findUnique({
-        where: { id: session.user.id },
-        select: { status: true, deletedAt: true, name: true, username: true },
-      });
+      const akun = await db()
+        .orm.public.User.select("status", "deletedAt", "name", "username")
+        .first({ id: session.user.id });
       if (!akun || !akun.status || akun.deletedAt) throw new ApiError(403, "Akun tidak aktif. Hubungi administrator.");
       if (!(await hasPermission(session.user.id, izin)))
         throw new ApiError(403, "Anda tidak punya izin untuk tindakan ini");

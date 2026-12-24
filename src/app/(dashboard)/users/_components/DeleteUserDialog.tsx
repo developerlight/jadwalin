@@ -2,7 +2,7 @@
 
 import { toast } from "sonner";
 import { Konfirmasi } from "@/components/app/Konfirmasi";
-import type { User } from "@/generated/prisma/client";
+import type { User } from "@/types/db";
 import axios from "@/lib/axios";
 
 interface DeleteUserDialogProps {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { or, orderByField } from "@prisma/orm-postgres/orm-client";
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 import { requirePermission } from "@/lib/permissions";
 
 /**
@@ -41,57 +42,31 @@ export async function handleGET(request: NextRequest) {
     const validSortOrder =
       sortOrder === "asc" || sortOrder === "desc" ? sortOrder : "desc";
 
-    // Build dynamic orderBy object
-    const orderBy: any = { [validSortBy]: validSortOrder };
+    const d = db();
 
-    // Build where clause
-    const where: any = {
-      deletedAt: null, // Only show non-deleted users
+    // Filter: hanya pengguna yang belum dihapus, dengan pencarian dan peran opsional.
+    const tersaring = (c: typeof d.orm.public.User) => {
+      let r = c.where({ deletedAt: null });
+      if (search)
+        r = r.where((u) =>
+          or(u.name.ilike(`%${search}%`), u.email.ilike(`%${search}%`), u.username.ilike(`%${search}%`))
+        );
+      if (roleId) r = r.where({ roleId: parseInt(roleId) });
+      return r;
     };
 
-    if (search) {
-      where.OR = [
-        { name: { contains: search, mode: "insensitive" } },
-        { email: { contains: search, mode: "insensitive" } },
-        { username: { contains: search, mode: "insensitive" } },
-      ];
-    }
-
-    if (roleId) {
-      where.roleId = parseInt(roleId);
-    }
-
     // Get total count
-    const total = await prisma.user.count({ where });
+    const { n: total } = await tersaring(d.orm.public.User).aggregate((a) => ({ n: a.count() }));
 
     // Get paginated users
-    const users = await prisma.user.findMany({
-      where,
-      select: {
-        id: true,
-        username: true,
-        email: true,
-        name: true,
-        image: true,
-        emailVerified: true,
-        status: true,
-        roleId: true,
-        createdAt: true,
-        updatedAt: true,
-        role: {
-          select: {
-            id: true,
-            name: true,
-            description: true,
-            byPassAllFeatures: true,
-            isActive: true,
-          },
-        },
-      },
-      skip: (page - 1) * limit,
-      take: limit,
-      orderBy: orderBy,
-    });
+    const users = await tersaring(d.orm.public.User)
+      .orderBy(orderByField(d.orm.public.User, validSortBy, validSortOrder, allowedSortFields as never))
+      .include("role", (r) =>
+        r.select("id", "name", "description", "byPassAllFeatures", "isActive"),
+      )
+      .offset((page - 1) * limit)
+      .limit(limit)
+      .all();
 
     return NextResponse.json({
       success: true,

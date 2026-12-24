@@ -2,7 +2,7 @@ import { api } from "@/lib/api-handler";
 import { ambilMasalah } from "@/lib/data";
 import { Konteks } from "@/lib/engine";
 import { pastikanBatasGuru } from "@/lib/penugasan";
-import { prisma } from "@/lib/prisma";
+import { db } from "@/lib/db";
 import { skemaPenugasan } from "@/lib/validations/master";
 
 export const GET = api("data.lihat", async () => {
@@ -18,8 +18,8 @@ export const GET = api("data.lihat", async () => {
 
 export const POST = api("data.kelola", async ({ req }) => {
   const data = skemaPenugasan.parse(await req.json());
-  return prisma.$transaction(async (tx) => {
-    const ada = await tx.penugasan.create({ data });
+  return db().transaction(async (tx) => {
+    const ada = await tx.orm.public.Penugasan.create(data);
     await pastikanBatasGuru(tx, data.guruId);
     return { data: ada };
   });
